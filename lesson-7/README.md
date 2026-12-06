@@ -183,4 +183,25 @@ mv backend.tf.disabled backend.tf
   У продакшні такі значення зберігають у Secret або AWS Secrets Manager.
 - PostgreSQL у кластері використовує `emptyDir`: дані зникають після перезапуску пода бази.
   Для реального застосування — PersistentVolume або Amazon RDS (`postgres.enabled: false`, `postgres.host: <endpoint>`).
+- На головній сторінці застосунку напис «запит прийшов напряму в Django» очікуваний:
+  у кластері Nginx не використовується, запити йдуть LoadBalancer → Service → под Django.
+- У виводі `env` усередині пода (скриншот 6), крім змінних із ConfigMap, є змінні на кшталт
+  `DJANGO_APP_SERVICE_HOST` — їх Kubernetes автоматично додає для кожного Service у namespace.
 - Бонусне завдання (Ingress + TLS) не виконувалось — немає власного домену.
+
+## Результати
+
+Розгортання перевірено в AWS (us-west-2) 6 грудня 2026 року; після перевірки всі ресурси видалено
+(`terraform destroy` — 37 ресурсів).
+
+| # | Що перевіряється | Скриншот |
+|---|---|---|
+| 1 | Кластер EKS створено через Terraform: 2 вузли в статусі Ready, працює Metrics Server | [01-eks-nodes-metrics.png](screenshots/01-eks-nodes-metrics.png) |
+| 2 | Збирання Docker-образу Django і завантаження в ECR | [02-docker-build-push-ecr.png](screenshots/02-docker-build-push-ecr.png) |
+| 3 | Образ із тегом `v1` у репозиторії ECR (AWS CLI) | [03-ecr-describe-images.png](screenshots/03-ecr-describe-images.png) |
+| 4 | Helm-реліз встановлено: поди, Service типу LoadBalancer із зовнішньою адресою, HPA, ConfigMap | [04-helm-install-resources.png](screenshots/04-helm-install-resources.png) |
+| 5 | Застосунок відкривається з публічної адреси балансувальника, підключення до PostgreSQL працює | [05-app-in-browser.png](screenshots/05-app-in-browser.png) |
+| 6 | Змінні середовища з ConfigMap усередині пода Django | [06-configmap-env.png](screenshots/06-configmap-env.png) |
+| 7 | HPA під навантаженням: CPU до 263 % від цілі 70 %, масштабування 2 → 3 → 6 подів | [07-hpa-scaling.png](screenshots/07-hpa-scaling.png) |
+| 8 | Репозиторій `lesson-7-django` у консолі ECR (поле Last pulled — образ завантажено кластером) | [08-ecr-console.png](screenshots/08-ecr-console.png) |
+| 9 | Кластер `lesson-7-eks` у консолі EKS: статус Active, Kubernetes 1.37 | [09-eks-console.png](screenshots/09-eks-console.png) |
