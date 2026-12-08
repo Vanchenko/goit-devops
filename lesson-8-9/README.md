@@ -51,6 +51,7 @@ lesson-8-9/
 ├── terraform.tfvars.example # шаблон змінних (сам terraform.tfvars — у .gitignore)
 ├── Jenkinsfile              # CI-pipeline: Kaniko → ECR → оновлення gitops-репозиторію
 ├── django/                  # Django-застосунок із теми 4 (Dockerfile, код)
+├── screenshots/             # скриншоти перевірки (розділ «Результати»)
 ├── modules/
 │   ├── s3-backend/          # S3 + DynamoDB для стейтів
 │   ├── vpc/                 # VPC, 3 публічні + 3 приватні підмережі, IGW, NAT
@@ -240,3 +241,37 @@ mv backend.tf.disabled backend.tf
 - Доступ до ECR — через IAM-роль ServiceAccount (IRSA), ключі AWS у Jenkins не зберігаються.
 - Токен GitHub передається через `terraform.tfvars` → Kubernetes Secret → JCasC і не потрапляє в Git.
 - Пароль бази в ConfigMap чарта — навчальне спрощення (як у lesson-7).
+
+## Результати
+
+Повний цикл перевірено в AWS (us-west-2) 8 грудня 2026 року; після перевірки всі ресурси видалено
+(`terraform destroy`, 50 ресурсів).
+
+### Terraform: інфраструктура, Jenkins, Argo CD
+
+| # | Що перевіряється | Скриншот |
+|---|---|---|
+| 1 | 1-й прохід: VPC, ECR, EKS з EBS CSI driver — 41 ресурс | [01-terraform-apply-infra.png](screenshots/01-terraform-apply-infra.png) |
+| 2 | 2-й прохід: Helm-релізи Jenkins, Argo CD і Applications — 9 ресурсів | [02-terraform-apply-jenkins-argocd.png](screenshots/02-terraform-apply-jenkins-argocd.png) |
+
+### CI: Jenkins pipeline
+
+| # | Що перевіряється | Скриншот |
+|---|---|---|
+| 3 | Job `django-ci` створено автоматично через JCasC | [03-jenkins-job-created.png](screenshots/03-jenkins-job-created.png) |
+| 4 | Jenkinsfile взято з гілки `lesson-8-9`, запущено pod-агент із контейнерами `kaniko`, `git`, `jnlp` | [04-jenkins-build-agent-pod.png](screenshots/04-jenkins-build-agent-pod.png) |
+| 5 | Тег оновлено у `values.yaml`, коміт запушено в `main` gitops-репозиторію, `Finished: SUCCESS` | [05-jenkins-build-success.png](screenshots/05-jenkins-build-success.png) |
+| 6 | Дві успішні збірки job (#1 → `v1`, #2 → `v2`) | [06-jenkins-job-builds.png](screenshots/06-jenkins-job-builds.png) |
+| 7 | Образи `v1` і `v2, latest` в ECR, поле Last pulled — образи завантажено кластером | [07-ecr-images.png](screenshots/07-ecr-images.png) |
+| 8 | Коміт `ci: django-app image v1 (Jenkins build 1)` від Jenkins CI у `goit-devops-gitops` | [08-gitops-commit-by-jenkins.png](screenshots/08-gitops-commit-by-jenkins.png) |
+
+### CD: Argo CD
+
+| # | Що перевіряється | Скриншот |
+|---|---|---|
+| 9 | Applications `django-app` і `metrics-server` — Synced / Healthy | [09-argocd-applications.png](screenshots/09-argocd-applications.png) |
+| 10 | Усі ресурси застосунків синхронізовані (15 × Synced / Healthy) | [10-argocd-resources.png](screenshots/10-argocd-resources.png) |
+| 11 | Дерево `django-app`: Synced до коміту Jenkins, Auto sync is enabled, нова ReplicaSet з образом `v1` | [11-argocd-app-tree.png](screenshots/11-argocd-app-tree.png) |
+| 12 | `kubectl`: Applications, поди, образ `lesson-8-9-django:v1`, Service LoadBalancer | [12-kubectl-check.png](screenshots/12-kubectl-check.png) |
+| 13 | Застосунок відкривається з публічної адреси, підключення до PostgreSQL працює | [13-app-in-browser.png](screenshots/13-app-in-browser.png) |
+| 14 | History and Rollback: автоматичні синхронізації `7162a73` → `v1` → `v2`, «Initiated by: automated sync policy» | [14-argocd-history-v1-v2.png](screenshots/14-argocd-history-v1-v2.png) |
