@@ -1,0 +1,32 @@
+# Кастомна конфігурація Helm-чарта argo-cd (https://argoproj.github.io/argo-helm)
+
+configs:
+  params:
+    # UI по HTTP через балансувальник (без власного TLS-сертифіката)
+    server.insecure: true
+
+server:
+  service:
+    type: LoadBalancer
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+controller:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+
+# Не потрібні для навчального проєкту — економимо ресурси кластера
+dex:
+  enabled: false
+notifications:
+  enabled: false

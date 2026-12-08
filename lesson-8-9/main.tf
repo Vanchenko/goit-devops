@@ -1,0 +1,150 @@
+terraform {
+  required_version = ">= 1.5.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 6.0"
+    }
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 3.0"
+    }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 2.36"
+    }
+    tls = {
+      source  = "hashicorp/tls"
+      version = "~> 4.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-west-2"
+
+  default_tags {
+    tags = {
+      Project   = "goit-devops"
+      Lesson    = "lesson-8-9"
+      ManagedBy = "terraform"
+    }
+  }
+}
+
+# Kubernetes і Helm працюють із кластером EKS, створеним модулем eks.
+# Токен доступу отримується командою aws eks get-token від імені того,
+# хто запускає Terraform (творець кластера — адміністратор).
+provider "kubernetes" {
+  host                   = module.eks.cluster_endpoint
+  cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority)
+
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", "us-west-2"]
+  }
+}
+
+provider "helm" {
+  kubernetes = {
+    host                   = module.eks.cluster_endpoint
+    cluster_ca_certificate = base64decode(module.eks.cluster_certificate_authority)
+
+    exec = {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", "us-west-2"]
+    }
+  }
+}
+
+locals {
+  cluster_name = "lesson-8-9-eks"
+}
+
+# Підключаємо модуль S3 та DynamoDB
+module "s3_backend" {
+  source      = "./modules/s3-backend"
+  bucket_name = "vanchenko-goit-devops-tfstate"
+  table_name  = "terraform-locks"
+}
+
+# Підключаємо модуль VPC (та сама мережа, що й у lesson-5)
+module "vpc" {
+  source             = "./modules/vpc"
+  vpc_cidr_block     = "10.0.0.0/16"
+  public_subnets     = ["10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24"]
+  private_subnets    = ["10.0.4.0/24", "10.0.5.0/24", "10.0.6.0/24"]
+  availability_zones = ["us-west-2a", "us-west-2b", "us-west-2c"]
+  vpc_name           = "lesson-8-9-vpc"
+
+  # Теги, за якими Kubernetes знаходить підмережі для Service типу LoadBalancer
+  public_subnet_tags = {
+    "kubernetes.io/role/elb"                      = "1"
+    "kubernetes.io/cluster/${local.cluster_name}" = "shared"
+  }
+  private_subnet_tags = {
+    "kubernetes.io/role/internal-elb"             = "1"
+    "kubernetes.io/cluster/${local.cluster_name}" = "shared"
+  }
+}
+
+# Підключаємо модуль ECR — репозиторій для образу Django
+module "ecr" {
+  source       = "./modules/ecr"
+  ecr_name     = "lesson-8-9-django"
+  scan_on_push = true
+}
+
+# Підключаємо модуль EKS — кластер Kubernetes у створеній VPC
+module "eks" {
+  source = "./modules/eks"
+
+  cluster_name = local.cluster_name
+
+  # Control plane — у всіх підмережах, вузли — лише в приватних (вихід через NAT)
+  cluster_subnet_ids = concat(module.vpc.public_subnet_ids, module.vpc.private_subnet_ids)
+  node_subnet_ids    = module.vpc.private_subnet_ids
+
+  # c7i-flex.large: 2 vCPU / 4 ГБ, до 29 подів на вузол, доступний на AWS Free plan.
+  # Jenkins, агенти Kaniko та Argo CD не вміщуються у t3.small (11 подів / 2 ГБ).
+  node_instance_types = ["c7i-flex.large", "m7i-flex.large"]
+  node_desired_size   = 2
+  node_min_size       = 2
+  node_max_size       = 3
+}
+
+# Підключаємо модуль Jenkins — Helm-установка в кластер
+module "jenkins" {
+  source = "./modules/jenkins"
+
+  cluster_name       = module.eks.cluster_name
+  oidc_provider_arn  = module.eks.oidc_provider_arn
+  oidc_provider_url  = module.eks.oidc_provider_url
+  ecr_repository_url = module.ecr.repository_url
+
+  app_repo_url     = var.app_repo_url
+  app_repo_branch  = var.app_repo_branch
+  jenkinsfile_path = "lesson-8-9/Jenkinsfile"
+  gitops_repo_url  = var.gitops_repo_url
+  github_username  = var.github_username
+  github_token     = var.github_token
+
+  # Диски EBS створює EBS CSI driver — аддон має бути встановлений раніше
+  depends_on = [module.eks]
+}
+
+# Підключаємо модуль Argo CD — Helm-установка та Application для застосунку
+module "argo_cd" {
+  source = "./modules/argo_cd"
+
+  gitops_repo_url = var.gitops_repo_url
+
+  depends_on = [module.eks]
+}

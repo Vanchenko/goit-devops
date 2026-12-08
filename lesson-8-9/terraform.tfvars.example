@@ -1,0 +1,9 @@
+# Скопіюйте у terraform.tfvars (файл у .gitignore — токен не потрапить у Git):
+#   cp terraform.tfvars.example terraform.tfvars
+github_username = "Vanchenko"
+github_token    = "github_pat_XXXXXXXXXXXXXXXXXXXX"
+
+# Значення за замовчуванням — змініть, якщо репозиторії називаються інакше
+# app_repo_url    = "https://github.com/Vanchenko/goit-devops.git"
+# app_repo_branch = "lesson-8-9"
+# gitops_repo_url = "https://github.com/Vanchenko/goit-devops-gitops.git"

@@ -1,0 +1,98 @@
+// CI-pipeline для Django-застосунку.
+// 1. Kaniko збирає образ із django/Dockerfile і пушить його в ECR.
+// 2. Git-контейнер оновлює тег образу у values.yaml gitops-репозиторію і пушить у main.
+// 3. Argo CD помічає новий коміт і синхронізує застосунок у кластері.
+//
+// Змінні ECR_REPOSITORY та GITOPS_REPO задані глобально в Jenkins (JCasC, модуль jenkins).
+
+pipeline {
+  agent {
+    kubernetes {
+      yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  # ServiceAccount з IAM-роллю (IRSA) — дає Kaniko право пушити в ECR
+  serviceAccountName: jenkins
+  containers:
+    - name: kaniko
+      image: gcr.io/kaniko-project/executor:v1.23.2-debug
+      command: ["/busybox/cat"]
+      tty: true
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+    - name: git
+      image: alpine/git:latest
+      command: ["cat"]
+      tty: true
+'''
+    }
+  }
+
+  environment {
+    IMAGE_TAG = "v${env.BUILD_NUMBER}"
+  }
+
+  options {
+    timeout(time: 30, unit: 'MINUTES')
+    buildDiscarder(logRotator(numToKeepStr: '10'))
+  }
+
+  stages {
+    stage('Build & Push image (Kaniko)') {
+      steps {
+        container('kaniko') {
+          sh '''
+            # Kaniko авторизується в ECR через вбудований amazon-ecr-credential-helper
+            mkdir -p /kaniko/.docker
+            echo '{"credsStore":"ecr-login"}' > /kaniko/.docker/config.json
+
+            /kaniko/executor \
+              --context "${WORKSPACE}/lesson-8-9/django" \
+              --dockerfile "${WORKSPACE}/lesson-8-9/django/Dockerfile" \
+              --destination "${ECR_REPOSITORY}:${IMAGE_TAG}" \
+              --destination "${ECR_REPOSITORY}:latest" \
+              --cache=false
+          '''
+        }
+      }
+    }
+
+    stage('Update tag in gitops repo') {
+      steps {
+        container('git') {
+          withCredentials([usernamePassword(credentialsId: 'github-token',
+                                            usernameVariable: 'GIT_USER',
+                                            passwordVariable: 'GIT_TOKEN')]) {
+            sh '''
+              set -e
+              git config --global user.name  "Jenkins CI"
+              git config --global user.email "jenkins@ci.local"
+
+              rm -rf gitops
+              git clone "https://${GIT_USER}:${GIT_TOKEN}@${GITOPS_REPO#https://}" gitops
+              cd gitops
+
+              VALUES=charts/django-app/values.yaml
+              sed -i "s|^  repository: .*|  repository: ${ECR_REPOSITORY}|" "$VALUES"
+              sed -i "s|^  tag: .*|  tag: \\"${IMAGE_TAG}\\"|" "$VALUES"
+              grep -nE '^  (repository|tag):' "$VALUES"
+
+              git add "$VALUES"
+              git commit -m "ci: django-app image ${IMAGE_TAG} (Jenkins build ${BUILD_NUMBER})" || echo "Nothing to commit"
+              git push origin HEAD:main
+            '''
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    success {
+      echo "Image ${ECR_REPOSITORY}:${IMAGE_TAG} pushed, gitops repo updated — Argo CD will sync the app."
+    }
+  }
+}

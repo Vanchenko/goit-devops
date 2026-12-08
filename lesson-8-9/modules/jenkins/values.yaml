@@ -1,0 +1,83 @@
+# Конфігурація Helm-чарта jenkins (https://charts.jenkins.io).
+# Файл проходить через templatefile() у jenkins.tf: підстановки з одним знаком долара —
+# змінні Terraform, з подвоєним — змінні самого Jenkins (JCasC), Terraform лишає їх як є.
+
+controller:
+  # Публічна адреса Jenkins через балансувальник AWS
+  serviceType: LoadBalancer
+  servicePort: 8080
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 768Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  javaOpts: "-Xmx1024m"
+
+  # Плагіни понад стандартний набір чарта (kubernetes, git, workflow, JCasC)
+  additionalPlugins:
+    - job-dsl:latest
+    - credentials-binding:latest
+
+  # Секрет jenkins-github (ключ token) стає доступним у JCasC як $${jenkins-github-token}
+  additionalExistingSecrets:
+    - name: jenkins-github
+      keyName: token
+
+  # Jenkins Configuration as Code: креденшели, змінні та job створюються автоматично
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      credentials: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - usernamePassword:
+                      scope: GLOBAL
+                      id: "github-token"
+                      username: "${github_username}"
+                      password: "$${jenkins-github-token}"
+                      description: "GitHub token для push у gitops-репозиторій"
+      global-env: |
+        jenkins:
+          globalNodeProperties:
+            - envVars:
+                env:
+                  - key: "ECR_REPOSITORY"
+                    value: "${ecr_repository_url}"
+                  - key: "GITOPS_REPO"
+                    value: "${gitops_repo_url}"
+      jobs: |
+        jobs:
+          - script: |
+              pipelineJob('django-ci') {
+                description('Build Django image with Kaniko, push to ECR, bump tag in gitops repo')
+                definition {
+                  cpsScm {
+                    scm {
+                      git {
+                        remote { url('${app_repo_url}') }
+                        branch('*/${app_repo_branch}')
+                      }
+                    }
+                    scriptPath('${jenkinsfile_path}')
+                    lightweight(true)
+                  }
+                }
+              }
+
+# Домашній каталог Jenkins — на диску EBS (StorageClass gp3 з EBS CSI driver)
+persistence:
+  enabled: true
+  storageClass: gp3
+  size: ${storage_size}
+
+# ServiceAccount з IAM-роллю (IRSA): його використовують і контролер, і агенти
+serviceAccount:
+  create: true
+  name: jenkins
+  annotations:
+    eks.amazonaws.com/role-arn: "${jenkins_role_arn}"

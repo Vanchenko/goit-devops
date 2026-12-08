@@ -1,0 +1,17 @@
+# Значення за замовчуванням. Реальні списки передає Terraform (argo_cd.tf).
+
+# Git-репозиторії, які Argo CD має знати
+repositories: []
+#  - name: gitops
+#    url: https://github.com/<user>/<repo>.git
+
+# Застосунки Argo CD
+applications: []
+#  - name: django-app
+#    namespace: django                 # куди розгортати
+#    repoURL: https://github.com/<user>/<repo>.git
+#    targetRevision: main
+#    path: charts/django-app           # для чарта з Git
+#    chart: metrics-server             # або для чарта з Helm-репозиторію
+#    helm:
+#      valueFiles: [values.yaml]

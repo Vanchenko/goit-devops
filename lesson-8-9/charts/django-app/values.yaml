@@ -1,0 +1,57 @@
+# ---------- Образ ----------
+image:
+  # repository і tag оновлює Jenkins pipeline після кожного збирання образу,
+  # Argo CD підхоплює зміну з Git і розгортає нову версію.
+  repository: ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/lesson-8-9-django
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+# Використовується лише коли autoscaling.enabled = false
+replicaCount: 2
+
+containerPort: 8000
+
+# ---------- Service ----------
+service:
+  type: LoadBalancer   # AWS створює балансувальник із публічною адресою
+  port: 80
+
+# ---------- Ресурси ----------
+# requests обов'язкові для HPA: відсоток навантаження рахується від них
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# ---------- HPA ----------
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+# ---------- ConfigMap ----------
+# Змінні середовища з теми 4 (docker-compose.yml). Потрапляють у ConfigMap
+# і підключаються до контейнера через envFrom.
+# POSTGRES_HOST додається автоматично — це ім'я сервісу PostgreSQL нижче.
+# Пароль тут лише для навчального проєкту: у продакшні його зберігають у Secret.
+config:
+  DJANGO_SECRET_KEY: "change-me-to-a-long-random-string"
+  DJANGO_DEBUG: "0"
+  DJANGO_ALLOWED_HOSTS: "*"
+  POSTGRES_DB: "django_db"
+  POSTGRES_USER: "django_user"
+  POSTGRES_PASSWORD: "django_password"
+  POSTGRES_PORT: "5432"
+
+# ---------- PostgreSQL ----------
+# Проста база всередині кластера, щоб застосунок працював «з коробки».
+# Дані зберігаються в emptyDir і зникають при перезапуску пода.
+postgres:
+  enabled: true
+  image: postgres:17-alpine
+  # Якщо база зовнішня (наприклад, RDS) — вимкніть postgres і вкажіть host
+  host: ""
