@@ -62,6 +62,7 @@ resource "aws_rds_cluster" "this" {
   final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.name}-final"
   apply_immediately         = var.apply_immediately
   copy_tags_to_snapshot     = true
+  engine_lifecycle_support  = var.engine_lifecycle_support
 
   tags = local.tags
 

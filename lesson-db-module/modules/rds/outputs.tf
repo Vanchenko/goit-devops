@@ -1,6 +1,6 @@
 output "is_aurora" {
   description = "true — створено Aurora Cluster, false — звичайну RDS instance"
-  value       = var.use_aurora
+  value       = length(aws_rds_cluster.this) > 0
 }
 
 output "engine" {
@@ -25,7 +25,7 @@ output "reader_endpoint" {
 
 output "port" {
   description = "Порт БД"
-  value       = local.port
+  value       = var.use_aurora ? aws_rds_cluster.this[0].port : aws_db_instance.this[0].port
 }
 
 output "db_name" {

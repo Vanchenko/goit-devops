@@ -188,6 +188,17 @@ variable "cluster_parameters" {
 
 # ---------- Резервні копії та життєвий цикл ----------
 
+variable "engine_lifecycle_support" {
+  description = "RDS Extended Support після завершення стандартної підтримки версії: open-source-rds-extended-support (платно) або open-source-rds-extended-support-disabled. null — значення AWS за замовчуванням (увімкнено)"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.engine_lifecycle_support == null || contains(["open-source-rds-extended-support", "open-source-rds-extended-support-disabled"], coalesce(var.engine_lifecycle_support, "x"))
+    error_message = "engine_lifecycle_support: open-source-rds-extended-support або open-source-rds-extended-support-disabled."
+  }
+}
+
 variable "backup_retention_period" {
   description = "Скільки днів зберігати автоматичні бекапи (0 — вимкнено для RDS)"
   type        = number

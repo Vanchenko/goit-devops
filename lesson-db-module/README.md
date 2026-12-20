@@ -20,6 +20,7 @@ lesson-db-module/
 ├── outputs.tf               # виводи всіх модулів (db_endpoint, db_type, ...)
 ├── terraform.tfvars.example
 ├── Jenkinsfile, django/     # CI/CD із lesson-8-9
+├── screenshots/             # скриншоти перевірки (розділ «Результати»)
 ├── modules/
 │   ├── s3-backend/          # S3 + DynamoDB для стейтів
 │   ├── vpc/                 # VPC, публічні/приватні підмережі, IGW, NAT
@@ -184,6 +185,7 @@ module "rds" {
 | `parameters` | `list(object)` | `null` | параметри DB parameter group; `null` — базовий набір за типом БД |
 | `cluster_parameters` | `list(object)` | `[]` | параметри cluster parameter group (Aurora) |
 | `backup_retention_period` | `number` | `1` | днів зберігання автоматичних бекапів (для Aurora мінімум 1) |
+| `engine_lifecycle_support` | `string` | `null` | RDS Extended Support після завершення стандартної підтримки версії: `open-source-rds-extended-support` (платно) / `open-source-rds-extended-support-disabled`; `null` — за замовчуванням AWS |
 | `storage_encrypted` | `bool` | `true` | шифрування сховища |
 | `deletion_protection` | `bool` | `false` | захист від видалення (у продакшні — `true`) |
 | `skip_final_snapshot` | `bool` | `true` | без фінального snapshot при видаленні |
@@ -282,5 +284,38 @@ terraform init -migrate-state
 Видалення — у зворотному порядку, як описано в README lesson-8-9
 (спочатку Argo CD Applications, потім модулі jenkins і argo_cd, потім решта).
 
+> ℹ️ **AWS Free plan і Aurora.** На акаунтах із безкоштовним планом AWS дозволяє створювати Aurora
+> лише в режимі *express configuration* (serverless, без прив'язки до власної VPC, Subnet Group і
+> Security Group). Звичайний Aurora-кластер у своїй мережі, який створює цей модуль, повертає помилку
+> `FreeTierRestrictionError`. Режим `use_aurora = true` перевіряється через `terraform plan`, а для
+> розгортання потрібен акаунт із Paid plan. Звичайна RDS (`use_aurora = false`, `db.t4g.micro`)
+> працює і на Free plan.
+
 > ⚠️ Вартість: RDS `db.t4g.micro` — у межах Free Tier; Aurora `db.t4g.medium` — близько 0,07 $/год;
 > NAT Gateway — 0,045 $/год. Видаляйте ресурси одразу після перевірки.
+
+## Результати
+
+Модуль перевірено в AWS (us-west-2) 20 грудня 2026 року; після перевірки всі ресурси видалено
+(`terraform destroy`, 27 ресурсів).
+
+### Режим RDS (`use_aurora = false`) — розгорнуто
+
+| # | Що перевіряється | Скриншот |
+|---|---|---|
+| 1 | `terraform apply -target=module.vpc -target=module.rds`: 26 ресурсів, `db_engine = postgres 17.12`, пароль у Secrets Manager | [01-rds-apply.jpg](screenshots/01-rds-apply.jpg) |
+| 2 | AWS CLI: інстанс `lesson-db` (postgres 17.12, db.t4g.micro, available) і параметри групи: `log_statement = ddl`, `max_connections = 100`, `work_mem = 4096` | [02-rds-cli-instance-parameters.jpg](screenshots/02-rds-cli-instance-parameters.jpg) |
+| 3 | Консоль RDS: інстанс Available, шифрування, gp3, Multi-AZ No, БД `django_db`, Master credentials у Secrets Manager | [03-rds-console-instance.jpg](screenshots/03-rds-console-instance.jpg) |
+| 4 | **DB Subnet Group**: 3 приватні підмережі в us-west-2a/b/c | [04-db-subnet-group.jpg](screenshots/04-db-subnet-group.jpg) |
+| 5 | **Parameter Group** сімейства `postgres17`: три параметри з джерелом Modified | [05-db-parameter-group.jpg](screenshots/05-db-parameter-group.jpg) |
+| 6 | **Security Group**: PostgreSQL 5432 лише з CIDR VPC `10.0.0.0/16` | [06-db-security-group.jpg](screenshots/06-db-security-group.jpg) |
+
+### Режим Aurora (`use_aurora = true`)
+
+| # | Що перевіряється | Скриншот |
+|---|---|---|
+| 7 | Перемикання `-var use_aurora=true`: Terraform видалив RDS instance, створив cluster parameter group і parameter group `aurora-postgresql17`; створення кластера відхилено обмеженням AWS Free plan (`FreeTierRestrictionError`) | [07-aurora-free-plan-error.jpg](screenshots/07-aurora-free-plan-error.jpg) |
+| 8 | `terraform plan` для Aurora: `aws_rds_cluster`, `aws_rds_cluster_instance` (writer, db.t4g.medium), `aws_rds_cluster_parameter_group`, `aurora-postgresql 17.12` — 28 ресурсів | [08-aurora-plan.jpg](screenshots/08-aurora-plan.jpg) |
+
+Режим Aurora не розгортався через обмеження безкоштовного плану акаунта (див. примітку в розділі «Запуск»);
+на акаунті з Paid plan той самий код створює кластер без змін.

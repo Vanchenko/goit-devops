@@ -32,6 +32,7 @@ resource "aws_db_instance" "this" {
   apply_immediately          = var.apply_immediately
   auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
+  engine_lifecycle_support   = var.engine_lifecycle_support
 
   tags = local.tags
 
