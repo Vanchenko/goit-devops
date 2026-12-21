@@ -1,0 +1,13 @@
+# Провайдери модуля. Налаштування (адреса кластера, автентифікація) — у кореневому main.tf.
+terraform {
+  required_providers {
+    helm = {
+      source  = "hashicorp/helm"
+      version = "~> 3.0"
+    }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
+  }
+}

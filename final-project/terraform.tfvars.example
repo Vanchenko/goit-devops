@@ -1,0 +1,16 @@
+# Скопіюйте у terraform.tfvars (файл у .gitignore — токен не потрапить у Git):
+#   cp terraform.tfvars.example terraform.tfvars
+github_username = "Vanchenko"
+github_token    = "github_pat_XXXXXXXXXXXXXXXXXXXX"
+
+# Значення за замовчуванням — змініть, якщо репозиторії називаються інакше
+# app_repo_url    = "https://github.com/Vanchenko/goit-devops.git"
+# app_repo_branch = "final-project"
+# gitops_repo_url = "https://github.com/Vanchenko/goit-devops-gitops.git"
+
+# База даних (модуль rds)
+# use_aurora        = false        # true — Aurora Cluster
+# db_engine         = "postgres"   # або "mysql"
+# db_engine_version = "17"         # для mysql — "8.0"
+# db_instance_class = null         # null — db.t4g.micro (RDS) / db.t4g.medium (Aurora); "db.serverless" — Aurora Serverless v2
+# db_multi_az       = false

@@ -1,0 +1,15 @@
+# Контекст збирання — каталог Django/; в образ потрапляє лише app/
+.git
+.gitignore
+.gitattributes
+.env
+.env.example
+**/__pycache__
+**/*.py[cod]
+db.sqlite3
+.venv
+venv
+nginx
+Jenkinsfile
+docker-compose.yaml
+README.md

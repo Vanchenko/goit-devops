@@ -1,0 +1,57 @@
+# Конфігурація Helm-чарта kube-prometheus-stack
+# (https://github.com/prometheus-community/helm-charts/tree/main/charts/kube-prometheus-stack)
+
+# Короткі імена ресурсів (сервіс Prometheus — prometheus-stack-prometheus)
+fullnameOverride: prometheus-stack
+
+# Alertmanager не потрібен для навчального проєкту — економимо ресурси
+alertmanager:
+  enabled: false
+
+# Компоненти control plane в EKS керує AWS — їхні метрики недоступні,
+# тому вимикаємо збір, щоб не було «червоних» цілей у Prometheus
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: ${retention}
+    # Збирати метрики з усіх ServiceMonitor/PodMonitor у кластері, а не лише з цього релізу
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+
+grafana:
+  # Сервіс називається просто grafana (port-forward svc/grafana 3000:80)
+  fullnameOverride: grafana
+  service:
+    type: ClusterIP
+    port: 80
+  # Готові дашборди Kubernetes: Cluster, Namespace, Pod, Node, Workload
+  defaultDashboardsEnabled: true
+  defaultDashboardsTimezone: browser
+  resources:
+    requests:
+      cpu: 100m
+      memory: 192Mi
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+prometheus-node-exporter:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi

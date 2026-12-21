@@ -1,0 +1,57 @@
+# ---------- Образ ----------
+image:
+  # repository і tag оновлює Jenkins pipeline після кожного збирання образу,
+  # Argo CD підхоплює зміну з Git і розгортає нову версію.
+  repository: ACCOUNT_ID.dkr.ecr.us-west-2.amazonaws.com/final-project-django
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+# Використовується лише коли autoscaling.enabled = false
+replicaCount: 2
+
+containerPort: 8000
+
+# ---------- Service ----------
+service:
+  type: LoadBalancer   # AWS створює балансувальник із публічною адресою
+  port: 80
+
+# ---------- Ресурси ----------
+# requests обов'язкові для HPA: відсоток навантаження рахується від них
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# ---------- HPA ----------
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+# ---------- ConfigMap ----------
+# Змінні середовища застосунку (з теми 4). Потрапляють у ConfigMap
+# і підключаються до контейнера через envFrom.
+config:
+  DJANGO_SECRET_KEY: "change-me-to-a-long-random-string"
+  DJANGO_DEBUG: "0"
+  DJANGO_ALLOWED_HOSTS: "*"
+
+# ---------- База даних ----------
+# Amazon RDS (модуль rds). Параметри підключення — POSTGRES_HOST, POSTGRES_PORT,
+# POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD — лежать у Kubernetes Secret,
+# який створює Terraform із даних RDS і AWS Secrets Manager. Пароль не зберігається в Git.
+database:
+  existingSecret: "django-db"
+
+# ---------- PostgreSQL у кластері ----------
+# Альтернатива для локальних тестів без RDS: postgres.enabled = true,
+# database.existingSecret = "" і змінні POSTGRES_* у config.
+postgres:
+  enabled: false
+  image: postgres:17-alpine
+  host: ""
