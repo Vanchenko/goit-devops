@@ -30,9 +30,13 @@ resource "aws_db_instance" "this" {
   skip_final_snapshot        = var.skip_final_snapshot
   final_snapshot_identifier  = var.skip_final_snapshot ? null : "${var.name}-final"
   apply_immediately          = var.apply_immediately
-  auto_minor_version_upgrade = true
   copy_tags_to_snapshot      = true
   engine_lifecycle_support   = var.engine_lifecycle_support
+
+  # Версією керує Terraform: engine_version із data source + явний дозвіл на мажорне оновлення.
+  # Нова parameter group (create_before_destroy) і нова версія застосовуються одним викликом API.
+  auto_minor_version_upgrade  = var.auto_minor_version_upgrade
+  allow_major_version_upgrade = var.allow_major_version_upgrade
 
   tags = local.tags
 
@@ -41,7 +45,5 @@ resource "aws_db_instance" "this" {
       condition     = var.manage_master_user_password || var.password != null
       error_message = "Вкажіть password або залиште manage_master_user_password = true."
     }
-    # Мінорні оновлення виконує сам AWS (auto_minor_version_upgrade) — не відкочуємо їх
-    ignore_changes = [engine_version]
   }
 }

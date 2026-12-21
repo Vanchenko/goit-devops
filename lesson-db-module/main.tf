@@ -161,6 +161,9 @@ module "rds" {
   instance_class = var.db_instance_class
   multi_az       = var.db_multi_az
 
+  # Мажорне оновлення версії (напр. 17 → 18) — лише з явним дозволом
+  allow_major_version_upgrade = var.db_allow_major_version_upgrade
+
   db_name  = "django_db"
   username = "django_user"
 

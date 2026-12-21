@@ -60,3 +60,9 @@ variable "db_multi_az" {
   type        = bool
   default     = false
 }
+
+variable "db_allow_major_version_upgrade" {
+  description = "Дозволити мажорне оновлення бази при зміні db_engine_version (напр. 17 → 18)"
+  type        = bool
+  default     = false
+}

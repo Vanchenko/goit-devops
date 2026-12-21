@@ -30,9 +30,21 @@ variable "engine" {
 }
 
 variable "engine_version" {
-  description = "Версія рушія. Можна вказати лише мажорну (\"17\", \"8.0\") — модуль візьме найновішу мінорну, доступну в AWS"
+  description = "Версія рушія. Мажорна (\"17\", \"8.0\") — модуль бере найновішу мінорну в AWS і оновлює базу, коли виходить нова; точна (\"17.12\") — фіксує версію"
   type        = string
   default     = "17"
+}
+
+variable "allow_major_version_upgrade" {
+  description = "Дозволити мажорне оновлення (наприклад, 17 → 18) при зміні engine_version. Без нього AWS відхилить зміну мажорної версії"
+  type        = bool
+  default     = false
+}
+
+variable "auto_minor_version_upgrade" {
+  description = "Дозволити AWS самостійно встановлювати мінорні оновлення у вікні обслуговування. false — версією керує лише Terraform (engine_version), без розбіжностей між кодом і базою"
+  type        = bool
+  default     = false
 }
 
 variable "parameter_group_family" {
@@ -189,9 +201,9 @@ variable "cluster_parameters" {
 # ---------- Резервні копії та життєвий цикл ----------
 
 variable "engine_lifecycle_support" {
-  description = "RDS Extended Support після завершення стандартної підтримки версії: open-source-rds-extended-support (платно) або open-source-rds-extended-support-disabled. null — значення AWS за замовчуванням (увімкнено)"
+  description = "RDS Extended Support після завершення стандартної підтримки версії: open-source-rds-extended-support (платно) або open-source-rds-extended-support-disabled (за замовчуванням). null — значення AWS (увімкнено)"
   type        = string
-  default     = null
+  default     = "open-source-rds-extended-support-disabled"
 
   validation {
     condition     = var.engine_lifecycle_support == null || contains(["open-source-rds-extended-support", "open-source-rds-extended-support-disabled"], coalesce(var.engine_lifecycle_support, "x"))

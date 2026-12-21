@@ -64,6 +64,10 @@ resource "aws_rds_cluster" "this" {
   copy_tags_to_snapshot     = true
   engine_lifecycle_support  = var.engine_lifecycle_support
 
+  # Мажорне оновлення кластера: дозвіл + parameter group для інстансів нової версії
+  allow_major_version_upgrade      = var.allow_major_version_upgrade
+  db_instance_parameter_group_name = var.allow_major_version_upgrade ? aws_db_parameter_group.this.name : null
+
   tags = local.tags
 
   lifecycle {
@@ -71,7 +75,6 @@ resource "aws_rds_cluster" "this" {
       condition     = var.manage_master_user_password || var.password != null
       error_message = "Вкажіть password або залиште manage_master_user_password = true."
     }
-    ignore_changes = [engine_version]
   }
 }
 
@@ -89,7 +92,7 @@ resource "aws_rds_cluster_instance" "this" {
   db_parameter_group_name    = aws_db_parameter_group.this.name
   publicly_accessible        = var.publicly_accessible
   apply_immediately          = var.apply_immediately
-  auto_minor_version_upgrade = true
+  auto_minor_version_upgrade = var.auto_minor_version_upgrade
 
   # Кожен наступний інстанс — у наступній AZ підмереж (Aurora розподіляє сама,
   # promotion_tier визначає порядок переходу в writer при збої)

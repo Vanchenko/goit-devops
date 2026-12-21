@@ -57,7 +57,9 @@ flowchart TB
 - **Версія.** Достатньо мажорної (`"17"`, `"8.0"`): data source `aws_rds_engine_version`
   знаходить найновішу доступну мінорну версію і її **сімейство parameter group**
   (`postgres17`, `aurora-postgresql17`, `mysql8.0`, `aurora-mysql8.0`), тож при зміні рушія
-  чи версії parameter group підлаштовується автоматично.
+  чи версії parameter group підлаштовується автоматично. Версією бази керує лише Terraform:
+  мінорні автооновлення AWS вимкнені (`auto_minor_version_upgrade = false`), а мажорне оновлення
+  виконується тільки з `allow_major_version_upgrade = true` (див. «Оновлення версії рушія»).
 - **Клас інстансу.** Якщо не вказано — `db.t4g.micro` для RDS і `db.t4g.medium` для Aurora
   (найменший клас, який підтримує Aurora). `db.serverless` вмикає Aurora Serverless v2.
 - **Multi-AZ.** Для RDS — standby-репліка в іншій AZ; для Aurora — другий інстанс (reader).
@@ -163,7 +165,9 @@ module "rds" {
 | `name` | `string` | — (обов'язкова) | базова назва для ідентифікаторів БД, кластера, груп і тегів |
 | `use_aurora` | `bool` | `false` | `true` — Aurora Cluster, `false` — одна RDS instance |
 | `engine` | `string` | `"postgres"` | `postgres` або `mysql`; для Aurora — автоматично `aurora-*` |
-| `engine_version` | `string` | `"17"` | версія рушія; можна лише мажорну — береться найновіша мінорна |
+| `engine_version` | `string` | `"17"` | версія рушія: мажорна (`"17"`) — найновіша мінорна, база оновлюється при виході нової; точна (`"17.12"`) — версія зафіксована |
+| `allow_major_version_upgrade` | `bool` | `false` | дозволити мажорне оновлення (17 → 18) при зміні `engine_version` |
+| `auto_minor_version_upgrade` | `bool` | `false` | дозволити AWS ставити мінорні оновлення самостійно; `false` — версією керує лише Terraform |
 | `parameter_group_family` | `string` | `null` | сімейство parameter group; `null` — визначається автоматично |
 | `instance_class` | `string` | `null` | клас інстансу; `null` — `db.t4g.micro` (RDS) / `db.t4g.medium` (Aurora); `db.serverless` — Serverless v2 |
 | `multi_az` | `bool` | `false` | RDS: standby в іншій AZ; Aurora: + reader |
@@ -185,7 +189,7 @@ module "rds" {
 | `parameters` | `list(object)` | `null` | параметри DB parameter group; `null` — базовий набір за типом БД |
 | `cluster_parameters` | `list(object)` | `[]` | параметри cluster parameter group (Aurora) |
 | `backup_retention_period` | `number` | `1` | днів зберігання автоматичних бекапів (для Aurora мінімум 1) |
-| `engine_lifecycle_support` | `string` | `null` | RDS Extended Support після завершення стандартної підтримки версії: `open-source-rds-extended-support` (платно) / `open-source-rds-extended-support-disabled`; `null` — за замовчуванням AWS |
+| `engine_lifecycle_support` | `string` | `"open-source-rds-extended-support-disabled"` | RDS Extended Support після завершення стандартної підтримки версії: вимкнено за замовчуванням; `open-source-rds-extended-support` — увімкнути (платно); `null` — значення AWS |
 | `storage_encrypted` | `bool` | `true` | шифрування сховища |
 | `deletion_protection` | `bool` | `false` | захист від видалення (у продакшні — `true`) |
 | `skip_final_snapshot` | `bool` | `true` | без фінального snapshot при видаленні |
@@ -218,7 +222,8 @@ module "rds" {
 |---|---|
 | RDS → Aurora | `use_aurora = true` |
 | PostgreSQL → MySQL | `db_engine = "mysql"`, `db_engine_version = "8.0"` |
-| Версію | `db_engine_version = "16"` (мажорна) або точна, напр. `"16.8"` |
+| Мінорну версію | автоматично до найновішої в межах мажорної, або зафіксувати точну: `db_engine_version = "17.12"` |
+| Мажорну версію | `db_engine_version = "18"` + `db_allow_major_version_upgrade = true` |
 | Клас інстансу | `db_instance_class = "db.t4g.small"`; для Aurora — `"db.r7g.large"` або `"db.serverless"` |
 | Високу доступність | `db_multi_az = true` |
 | Параметри БД | змінна `parameters` модуля (див. приклад MySQL вище) |
@@ -229,7 +234,31 @@ terraform apply -var db_engine=mysql -var db_engine_version=8.0
 ```
 
 Перемикання `use_aurora` — це **заміна** бази: Terraform видалить RDS instance і створить
-Aurora Cluster (або навпаки). Дані не переносяться — для продакшну спочатку зробіть snapshot.
+Aurora Cluster (або навпаки). Дані не переносяться — для продакшну спочатку зробіть snapshot,
+а в модулі встановіть `deletion_protection = true` і `skip_final_snapshot = false`.
+
+### Оновлення версії рушія
+
+Версія бази і parameter group завжди змінюються разом, одним `terraform apply`:
+
+1. Нове значення `engine_version` → data source повертає нову фактичну версію і її сімейство.
+2. Створюється нова parameter group потрібного сімейства (`create_before_destroy`),
+   і база одним викликом API отримує нову версію та нову групу; стара група видаляється після цього.
+
+| Оновлення | Що робити | Що відбувається |
+|---|---|---|
+| Мінорне (17.12 → 17.13) | нічого (при `engine_version = "17"`) або нова точна версія | `plan` показує оновлення `engine_version`, сімейство не змінюється |
+| Мажорне (17 → 18) | `engine_version = "18"` і `allow_major_version_upgrade = true` | нова група `postgres18` + оновлення бази; без дозволу AWS відхилить зміну |
+
+Для Aurora при мажорному оновленні кластер також отримує `db_instance_parameter_group_name` —
+групу для інстансів нової версії, як вимагає AWS.
+
+```bash
+terraform plan  -target=module.vpc -target=module.rds -var db_engine_version=18 -var db_allow_major_version_upgrade=true
+```
+
+Мінорні оновлення AWS у вікні обслуговування вимкнені (`auto_minor_version_upgrade = false`),
+щоб версія бази завжди збігалася з кодом і `terraform plan` не показував розбіжностей.
 
 ## Запуск
 
