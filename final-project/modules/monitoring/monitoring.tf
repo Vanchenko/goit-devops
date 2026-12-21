@@ -27,3 +27,18 @@ resource "helm_release" "kube_prometheus_stack" {
     }),
   ]
 }
+
+# Під час видалення Helm спочатку прибирає prometheus-operator, а об'єкт Prometheus
+# (CRD) залишається з finalizer, який знімає лише оператор, — destroy зависає.
+# Цей ресурс залежить від релізу, тому видаляється ПЕРШИМ: поки оператор ще працює,
+# видаляємо об'єкти Prometheus/Alertmanager штатно. Потрібен kubectl з доступом до кластера.
+resource "terraform_data" "cleanup_prometheus_crs" {
+  input = var.namespace
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = "kubectl delete prometheus,alertmanager --all -n ${self.input} --ignore-not-found --timeout=180s || true"
+  }
+
+  depends_on = [helm_release.kube_prometheus_stack]
+}

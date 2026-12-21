@@ -211,7 +211,7 @@ Argo CD працює в режимі `server.insecure` (TLS не налашто�
    kubectl -n django run load-generator --rm -it --image=busybox:1.36 --restart=Never -- \
      /bin/sh -c "while true; do wget -q -O- http://django-app > /dev/null; done"
    ```
-3. В іншому терміналі `kubectl -n django get hpa django-app -w` — кількість подів зростає до 6;
+3. В іншому терміналі `kubectl -n django get hpa django-app -w` — кількість подів зростає (максимум 6; у нашому тесті при 82 % CPU — з 2 до 3);
    у Grafana видно ріст CPU і нові поди.
 
 ## Видалення
@@ -232,6 +232,107 @@ terraform init -migrate-state
 terraform destroy
 mv backend.tf.disabled backend.tf
 ```
+
+> Модуль `monitoring` містить `terraform_data.cleanup_prometheus_crs`: під час destroy він
+> спершу видаляє об'єкти `Prometheus`/`Alertmanager`, поки оператор ще працює. Без цього
+> видалення `kube-prometheus-stack` зависає (finalizer на об'єкті Prometheus). Якщо все ж
+> зависло — зніміть finalizer вручну:
+> `kubectl patch prometheus prometheus-stack-prometheus -n monitoring --type=merge -p '{"metadata":{"finalizers":null}}'`
+
+## Результати
+
+Проєкт розгорнуто в AWS (us-west-2) 21.12.2026, перевірено і видалено того ж дня.
+
+### 1. Інфраструктура (Terraform)
+
+Фаза 1 — VPC, EKS, ECR, RDS, S3-бекенд: `Apply complete! Resources: 47 added`. RDS створено
+як звичайний інстанс PostgreSQL 17.12 (`db_type = "RDS instance"`).
+
+![terraform apply, фаза 1](screenshots/01-terraform-apply-phase1.jpg)
+
+Вузли EKS у статусі Ready:
+
+![kubectl get nodes](screenshots/02-eks-nodes.jpg)
+
+Фаза 2 — Jenkins, Argo CD, Prometheus + Grafana, Secret для БД: `13 added`.
+Паролі в outputs позначені як `<sensitive>`.
+
+![terraform apply, фаза 2](screenshots/03-terraform-apply-phase2.jpg)
+
+Стейт перенесено в S3 (`terraform init -migrate-state`):
+
+![migrate state](screenshots/04-state-migrate-s3.jpg)
+
+### 2. Сервіси в кластері
+
+`kubectl get all -n jenkins` і `-n argocd` — усі поди Running, сервіси типу ClusterIP
+(доступ лише через port-forward):
+
+![get all jenkins, argocd](screenshots/05-get-all-jenkins-argocd.jpg)
+
+`kubectl get all -n monitoring` і Secret `django-db` з 5 ключами (хост, порт, БД, користувач, пароль з Secrets Manager):
+
+![get all monitoring](screenshots/06-get-all-monitoring-secret.jpg)
+
+До першої збірки образу в ECR ще немає, тому поди `django-app` у статусі `InvalidImageName`, а
+застосунок в Argo CD — Degraded. Це очікувано:
+
+![поди до першої збірки](screenshots/07-pods-before-first-build.jpg)
+![Argo CD до збірки](screenshots/09-argocd-before-build.jpg)
+
+Jenkins (`kubectl port-forward svc/jenkins 8080:8080 -n jenkins`) — job `django-ci` створено через JCasC:
+
+![Jenkins](screenshots/08-jenkins-job.jpg)
+
+### 3. CI/CD
+
+Збірка #1: Jenkins запускає агент-под (kaniko + git), Kaniko збирає образ і пушить у ECR
+`final-project-django:v1` і `latest`, потім Jenkins оновлює тег у gitops-репозиторії (коміт `fee5121`):
+
+![старт збірки](screenshots/13-jenkins-build-start.jpg)
+![kaniko push](screenshots/14-jenkins-kaniko-push.jpg)
+![build SUCCESS](screenshots/15-jenkins-build-success.jpg)
+![ECR](screenshots/16-ecr-image.jpg)
+
+Argo CD (`kubectl port-forward svc/argocd-server 8081:443 -n argocd`) автоматично синхронізував
+`django-app` до коміту `fee5121`: Synced / Healthy, у дереві — Deployment, Service, ConfigMap, HPA:
+
+![Argo CD Synced Healthy](screenshots/17-argocd-synced-healthy.jpg)
+![Argo CD дерево](screenshots/18-argocd-app-tree.jpg)
+
+Застосунок доступний через LoadBalancer і підключений до RDS:
+
+![pods і svc](screenshots/19-django-pods-svc.jpg)
+![застосунок](screenshots/20-app-rds.jpg)
+
+### 4. Моніторинг
+
+Grafana (`kubectl port-forward svc/grafana 3000:80 -n monitoring`) — дашборди kube-prometheus-stack,
+дашборд кластера по namespace:
+
+![Grafana dashboards](screenshots/10-grafana-dashboards.jpg)
+![Grafana cluster](screenshots/11-grafana-cluster.jpg)
+
+Prometheus — усі цілі в стані UP:
+
+![Prometheus targets](screenshots/12-prometheus-targets.jpg)
+
+### 5. Автомасштабування (HPA)
+
+Під навантаженням CPU зріс до 82 % (ціль 70 %) — HPA збільшив кількість подів з 2 до 3,
+після чого навантаження розподілилося (~55 %) і масштабування зупинилося:
+
+![HPA scale up](screenshots/21-hpa-scale-up.jpg)
+![Grafana під навантаженням](screenshots/22-grafana-load.jpg)
+
+Після зняття навантаження CPU впав до 5 %, і HPA повернув 2 поди (мінімум):
+
+![HPA scale down](screenshots/23-hpa-scale-down.jpg)
+![Grafana після навантаження](screenshots/24-grafana-after-load.jpg)
+
+### 6. Видалення
+
+Усі ресурси видалено командами з розділу «Видалення» (`13 destroyed`, потім `47 destroyed`).
 
 ## Вартість
 
