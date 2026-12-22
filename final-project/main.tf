@@ -189,6 +189,7 @@ module "monitoring" {
 # Пароль RDS генерує сама AWS і зберігає в Secrets Manager (manage_master_user_password).
 # Terraform читає його й кладе параметри підключення в Kubernetes Secret django-db,
 # який Helm-чарт django-app підключає через envFrom. У Git пароль не потрапляє.
+# У той самий Secret іде і DJANGO_SECRET_KEY.
 
 data "aws_secretsmanager_secret_version" "db" {
   secret_id = module.rds.master_user_secret_arn
@@ -200,6 +201,12 @@ resource "kubernetes_namespace_v1" "django" {
   }
 
   depends_on = [module.eks]
+}
+
+# Секретний ключ Django генерує Terraform; у Git і ConfigMap його немає.
+resource "random_password" "django_secret_key" {
+  length  = 50
+  special = false
 }
 
 resource "kubernetes_secret_v1" "django_db" {
@@ -214,5 +221,6 @@ resource "kubernetes_secret_v1" "django_db" {
     POSTGRES_DB       = module.rds.db_name
     POSTGRES_USER     = module.rds.username
     POSTGRES_PASSWORD = jsondecode(data.aws_secretsmanager_secret_version.db.secret_string)["password"]
+    DJANGO_SECRET_KEY = random_password.django_secret_key.result
   }
 }

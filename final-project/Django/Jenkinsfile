@@ -24,7 +24,7 @@ spec:
           cpu: 500m
           memory: 1Gi
     - name: git
-      image: alpine/git:latest
+      image: alpine/git:2.47.2
       command: ["cat"]
       tty: true
 '''
@@ -53,7 +53,6 @@ spec:
               --context "${WORKSPACE}/final-project/Django" \
               --dockerfile "${WORKSPACE}/final-project/Django/Dockerfile" \
               --destination "${ECR_REPOSITORY}:${IMAGE_TAG}" \
-              --destination "${ECR_REPOSITORY}:latest" \
               --cache=false
           '''
         }

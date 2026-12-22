@@ -36,8 +36,8 @@ autoscaling:
 # ---------- ConfigMap ----------
 # Змінні середовища застосунку (з теми 4). Потрапляють у ConfigMap
 # і підключаються до контейнера через envFrom.
+# DJANGO_SECRET_KEY тут немає: він приходить із Secret django-db (генерує Terraform).
 config:
-  DJANGO_SECRET_KEY: "change-me-to-a-long-random-string"
   DJANGO_DEBUG: "0"
   DJANGO_ALLOWED_HOSTS: "*"
 

@@ -25,13 +25,13 @@ resource "aws_db_instance" "this" {
   publicly_accessible    = var.publicly_accessible
   multi_az               = var.multi_az
 
-  backup_retention_period    = var.backup_retention_period
-  deletion_protection        = var.deletion_protection
-  skip_final_snapshot        = var.skip_final_snapshot
-  final_snapshot_identifier  = var.skip_final_snapshot ? null : "${var.name}-final"
-  apply_immediately          = var.apply_immediately
-  copy_tags_to_snapshot      = true
-  engine_lifecycle_support   = var.engine_lifecycle_support
+  backup_retention_period   = var.backup_retention_period
+  deletion_protection       = var.deletion_protection
+  skip_final_snapshot       = var.skip_final_snapshot
+  final_snapshot_identifier = var.skip_final_snapshot ? null : "${var.name}-final"
+  apply_immediately         = var.apply_immediately
+  copy_tags_to_snapshot     = true
+  engine_lifecycle_support  = var.engine_lifecycle_support
 
   # Версією керує Terraform: engine_version із data source + явний дозвіл на мажорне оновлення.
   # Нова parameter group (create_before_destroy) і нова версія застосовуються одним викликом API.

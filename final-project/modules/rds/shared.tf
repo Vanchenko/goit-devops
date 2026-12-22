@@ -81,12 +81,9 @@ resource "aws_vpc_security_group_ingress_rule" "sg" {
   referenced_security_group_id = each.value
 }
 
-resource "aws_vpc_security_group_egress_rule" "all" {
-  security_group_id = aws_security_group.this.id
-  description       = "Allow all outbound"
-  ip_protocol       = "-1"
-  cidr_ipv4         = "0.0.0.0/0"
-}
+# Правил egress немає навмисно: базі не потрібні вихідні з'єднання, а відповіді на
+# дозволені вхідні запити Security Group пропускає автоматично (stateful).
+# Terraform при створенні SG видаляє стандартне правило AWS «allow all outbound».
 
 # ---------- DB Parameter Group ----------
 # Використовується і звичайною RDS instance, і кожним інстансом Aurora.

@@ -103,6 +103,10 @@ final-project/
 **Секрети та шифрування.**
 
 - Пароль RDS генерує AWS і зберігає в **Secrets Manager**; Terraform передає його застосунку через Kubernetes Secret.
+  У тому ж Secret `django-db` — `DJANGO_SECRET_KEY`, який генерує Terraform (`random_password`).
+- Security Group бази: вхід лише з CIDR VPC на порт 5432, вихідних правил немає.
+- Образи в CI закріплені за версіями (`kaniko:v1.23.2-debug`, `alpine/git:2.47.2`), образ застосунку
+  пушиться лише з унікальним тегом `vN` — без `latest`, тож кожне розгортання відтворюване.
 - Токен GitHub — `terraform.tfvars` (поза Git) → Kubernetes Secret → JCasC.
 - Шифрування: стейт у S3 (AES-256), диски EBS і RDS, образи в ECR.
 - Стейт Terraform — у приватному S3-бакеті з версіюванням і блокуванням у DynamoDB.
@@ -128,13 +132,37 @@ final-project/
 
 1. Terraform ≥ 1.5, AWS CLI v2, `kubectl`, `helm`; `aws configure` (регіон `us-west-2`),
    IAM-користувач з `AdministratorAccess`.
-2. **GitOps-репозиторій** `goit-devops-gitops`: у гілці `main` має лежати актуальний чарт
-   `charts/django-app` із цього проєкту (застосунок підключається до RDS через Secret `django-db`).
+2. **GitOps-репозиторій** `goit-devops-gitops` (див. розділ нижче): у гілці `main` має лежати
+   актуальний чарт `charts/django-app` із цього проєкту.
 3. **GitHub-токен** (fine-grained): доступ лише до `goit-devops-gitops`, Contents: Read and write.
 4. Змінні:
    ```bash
    cp terraform.tfvars.example terraform.tfvars    # вписати github_token
    ```
+
+## GitOps-репозиторій: як наповнити з нуля
+
+Argo CD розгортає застосунок не з цього репозиторію, а з окремого `goit-devops-gitops`.
+Його вміст — копія чарта `charts/django-app`; Jenkins змінює в ньому лише `image.repository` і `image.tag`.
+
+```bash
+# 1. Створити на GitHub порожній репозиторій goit-devops-gitops (гілка main)
+git clone https://github.com/<user>/goit-devops-gitops.git
+cd goit-devops-gitops
+
+# 2. Скопіювати чарт із цього проєкту
+mkdir -p charts
+cp -r ../goit-devops/final-project/charts/django-app charts/
+
+# 3. Закомітити
+git add charts
+git commit -m "Add django-app chart"
+git push origin main
+```
+
+Шлях `charts/django-app` і гілка `main` задані в Argo CD Application (модуль `argo_cd`);
+адреса репозиторію — змінна `gitops_repo_url`. Після зміни чарта в цьому проєкті
+його треба так само скопіювати в gitops-репозиторій.
 
 ## Розгортання
 
